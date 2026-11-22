@@ -71,7 +71,7 @@ test('running disables 提问, shows 停止 and keeps calling step until a termi
  assert.match(during[3],/data-kg-ask-stop/);
  assert.equal(kg.ask.status,'answered');
  assert.doesNotMatch(kg.askActions(),/disabled|停止/);
- assert.equal(kg.askProgress(),'已进行 3 轮');
+ assert.equal(kg.askProgress(),'');
 });
 
 test('busy steps wait before retrying and stop requests the server cancel',async(t)=>{
