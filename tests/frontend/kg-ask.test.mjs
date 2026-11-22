@@ -44,11 +44,10 @@ test('图谱问答 is the fourth inspector tab and works with no selected node',
  assert.match(html,/aria-live="polite"/);
  assert.doesNotMatch(html,/<footer/);
  kg.selected='C1';
- assert.match(kg.inspector(),/围绕：《Paper 1》<button type="button" data-kg-ask-unfocus/);
- kg.askFocusDismissed='P1';
  assert.doesNotMatch(kg.inspector(),/围绕/);
+ assert.equal(kg.askFocus()?.id,'P1');
  kg.selected='P2';
- assert.match(kg.inspector(),/围绕：《Paper 2》/);
+ assert.equal(kg.askFocus()?.id,'P2');
 });
 
 test('running disables 提问, shows 停止 and keeps calling step until a terminal state',async()=>{
@@ -113,7 +112,7 @@ test('model output, titles, quotes and questions are escaped',()=>{
  assert.doesNotMatch(html,/<img|<script|<svg|<\/textarea><script|<b>Paper|<i>3/);
  assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;<br>第二行/);
  assert.match(html,/&lt;script&gt;alert\(2\)&lt;\/script&gt;/);
- assert.match(html,/围绕：《&lt;b&gt;Paper&lt;\/b&gt;》/);
+ assert.doesNotMatch(html,/围绕/);
  kg.ask={id:'c'.repeat(32),status:'running',phase:'reading',phase_detail:{title:'<u>T</u>',page:1},turns:1};
  assert.match(kg.inspector(),/正在阅读《&lt;u&gt;T&lt;\/u&gt;》 第 1 页/);
 });
@@ -190,6 +189,9 @@ test('a running question is restored from its saved id after reopening the page'
  scripted(other,[()=>{throw Error('未找到这次问答。');}]);
  await other.restoreAsk();
  assert.equal(store.has('articheck:kg-ask'),false);
+ kg.ask={id:null,status:'answered',answer:'### 小结\n\n- **重点**：`code`\n\n```py\nprint(1)\n```',citations:[]};
+ const mdHtml=kg.askResult();
+ assert.match(mdHtml,/<h4>小结<\/h4><ul><li><strong>重点<\/strong>：<code>code<\/code><\/li><\/ul><pre class="kg-ask-pre"><code>print\(1\)<\/code><\/pre>/);
 });
 
 test('ask styles reuse existing variables and the inspector keeps four equal tabs',()=>{

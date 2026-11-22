@@ -438,8 +438,8 @@ export class KnowledgeGraphWorkspace{
   return paper?.node_type==='Paper'&&paper.id!==this.askFocusDismissed?paper:null;
  }
  askPanel(){
-  const e=v=>this.esc(v),focus=this.askFocus();
-  return `<div class="kg-ask" data-kg-ask>${focus?`<div class="kg-ask-scope"><span class="kg-ask-focus">围绕：《${e(focus.full_title||focus.label)}》<button type="button" data-kg-ask-unfocus aria-label="移除围绕的论文">×</button></span></div>`:''}<form class="kg-ask-form" data-kg-ask-form><label class="kg-ask-label" for="kg-ask-question">问题</label><textarea id="kg-ask-question" name="question" rows="3" maxlength="500" required placeholder="${ASK_PLACEHOLDER}">${e(this.askDraft)}</textarea><div class="kg-insp-actions kg-ask-actions" data-kg-ask-actions>${this.askActions()}</div></form><p class="kg-meta kg-ask-progress" aria-live="polite" data-kg-ask-progress>${e(this.askProgress())}</p><div class="kg-ask-result" data-kg-ask-result>${this.askResult()}</div></div>`;
+  const e=v=>this.esc(v);
+  return `<div class="kg-ask" data-kg-ask><form class="kg-ask-form" data-kg-ask-form><label class="kg-ask-label" for="kg-ask-question">问题</label><textarea id="kg-ask-question" name="question" rows="3" maxlength="500" required placeholder="${ASK_PLACEHOLDER}">${e(this.askDraft)}</textarea><div class="kg-insp-actions kg-ask-actions" data-kg-ask-actions>${this.askActions()}</div></form><p class="kg-meta kg-ask-progress" aria-live="polite" data-kg-ask-progress>${e(this.askProgress())}</p><div class="kg-ask-result" data-kg-ask-result>${this.askResult()}</div></div>`;
  }
  askActions(){
   const running=this.ask?.status==='running';
@@ -459,13 +459,67 @@ export class KnowledgeGraphWorkspace{
   const resume='<div class="kg-insp-actions"><button type="button" class="btn small" data-kg-ask-continue>继续</button></div>';
   const sources=this.askSources(ask.citations||[]);
   if(ask.status==='answered'){
-   const paragraphs=String(ask.answer||'').split(/\n\s*\n/).filter(part=>part.trim());
-   return paragraphs.map(part=>`<p>${e(part.trim()).replaceAll('\n','<br>')}</p>`).join('')+sources;
+   return this.renderAskMarkdown(ask.answer||'')+sources;
   }
   if(ask.status==='no_information')return `<p class="kg-notice">图谱中没有足够信息回答这个问题。</p>${sources}`;
   if(ask.status==='failed')return `<p class="kg-notice">${e(ask.error?.message||'问答未完成。')}</p>${resume}${sources}`;
   if(ask.status==='stopped')return `<p class="kg-meta">已停止。可从断点继续。</p>${resume}${sources}`;
   return '';
+ }
+ renderAskMarkdown(raw){
+  const e=v=>this.esc(v),blocks=[],lines=String(raw||'').replaceAll('\r\n','\n').split('\n');
+  const inline=text=>{
+   const tokens=[];
+   let s=String(text||'').replace(/`([^`]+)`/g,(_,code)=>{tokens.push(`<code>${e(code)}</code>`);return `\u0000${tokens.length-1}\u0000`;});
+   s=e(s).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,'<em>$1</em>');
+   return s.replace(/\u0000(\d+)\u0000/g,(_,i)=>tokens[Number(i)]||'');
+  };
+  let i=0;
+  while(i<lines.length){
+   const line=lines[i];
+   if(!line.trim()){i++;continue;}
+   if(/^```/.test(line.trim())){
+    const code=[];i++;
+    while(i<lines.length&&!/^```/.test(lines[i].trim())){code.push(lines[i]);i++;}
+    if(i<lines.length)i++;
+    blocks.push(`<pre class="kg-ask-pre"><code>${e(code.join('\n'))}</code></pre>`);
+    continue;
+   }
+   const heading=line.match(/^(#{1,4})\s+(.+)$/);
+   if(heading){blocks.push(`<h${heading[1].length<=2?3:4}>${inline(heading[2].trim())}</h${heading[1].length<=2?3:4}>`);i++;continue;}
+   if(/^\s*[-*_]{3,}\s*$/.test(line)){blocks.push('<hr>');i++;continue;}
+   if(line.trim().startsWith('>')){
+    const q=[];
+    while(i<lines.length&&lines[i].trim().startsWith('>')){q.push(lines[i].trim().replace(/^>\s?/,''));i++;}
+    blocks.push(`<blockquote>${q.map(inline).join('<br>')}</blockquote>`);
+    continue;
+   }
+   if(/^\s*[-*+]\s+/.test(line)){
+    const items=[];
+    while(i<lines.length&&/^\s*[-*+]\s+/.test(lines[i])){items.push(`<li>${inline(lines[i].replace(/^\s*[-*+]\s+/,''))}</li>`);i++;}
+    blocks.push(`<ul>${items.join('')}</ul>`);
+    continue;
+   }
+   if(/^\s*\d+[.)]\s+/.test(line)){
+    const items=[];
+    while(i<lines.length&&/^\s*\d+[.)]\s+/.test(lines[i])){items.push(`<li>${inline(lines[i].replace(/^\s*\d+[.)]\s+/,''))}</li>`);i++;}
+    blocks.push(`<ol>${items.join('')}</ol>`);
+    continue;
+   }
+   if(line.includes('|')&&i+1<lines.length&&/^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i+1])){
+    const splitRow=r=>r.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim());
+    const head=splitRow(line);i+=2;const body=[];
+    while(i<lines.length&&lines[i].includes('|')&&lines[i].trim()){body.push(splitRow(lines[i]));i++;}
+    blocks.push(`<table><thead><tr>${head.map(c=>`<th>${inline(c)}</th>`).join('')}</tr></thead>${body.length?`<tbody>${body.map(r=>`<tr>${r.map(c=>`<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody>`:''}</table>`);
+    continue;
+   }
+   const p=[];
+   while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|```|\s*[-*+]\s|\s*\d+[.)]\s|>|\s*[-*_]{3,}\s*$)/.test(lines[i])){p.push(inline(lines[i]));i++;}
+   blocks.push(`<p>${p.join('<br>')}</p>`);
+  }
+  return blocks.join('');
  }
  askSources(citations){
   if(!citations.length)return '';
@@ -520,7 +574,7 @@ export class KnowledgeGraphWorkspace{
    resume=false;
    if(token!==this.askLoop)return;
    this.applyAsk(value);
-   if(value.status!=='running')return;
+   if(value.status!=='running'){this.rememberAsk(null);return;}
    if(value.busy)await new Promise(done=>setTimeout(done,1500));
   }
  }
@@ -556,10 +610,11 @@ export class KnowledgeGraphWorkspace{
   try{
    const value=await this.api('/ask/'+encodeURIComponent(id));
    if(token!==this.askLoop||this.ask)return;
+   if(value.status!=='running'){this.rememberAsk(null);return;}
    this.ask={...value,id:value.ask_id};
    this.askDraft=this.askDraft||value.question||'';
    this.renderAsk();
-   if(value.status==='running')await this.driveAsk(token);
+   await this.driveAsk(token);
   }catch{if(token===this.askLoop)this.rememberAsk(null);}
  }
  focusCitation(id){
