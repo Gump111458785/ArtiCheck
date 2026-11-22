@@ -51,11 +51,11 @@ TOOL_SCHEMAS = {
         'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['paper_id'],
                        'properties': {'paper_id': _paper_id}}},
     'get_neighbors': {
-        'description': '列出图谱中与论文相连的论文。cites：该论文引用的；cited_by：引用该论文的；'
+        'description': '列出图谱中与论文相连的论文。all：全部关联；cites：该论文引用的；cited_by：引用该论文的；'
                        'similar：方法相似或相关的；confirmed：用户已确认的关系及双方出处。',
         'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['paper_id', 'relation'], 'properties': {
             'paper_id': _paper_id,
-            'relation': {'type': 'string', 'enum': ['cites', 'cited_by', 'similar', 'confirmed']},
+            'relation': {'type': 'string', 'enum': ['all', 'cites', 'cited_by', 'similar', 'confirmed']},
             'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20}}}},
     'search_paper_text': {
         'description': '在已保存 PDF 的论文原文中检索关键词，返回前 5 个命中页码与片段。',
@@ -313,7 +313,8 @@ class GraphAssistant:
             if not paper:
                 raise ReviewError('not_found', '当前图谱没有这篇论文。', 404)
             focus = {**self.brief(paper), 'direction': paper.get('direction') or '',
-                     'contributions': [row['full_title'] for row in snapshot['contributions'].get(paper['id'], [])]}
+                     'contributions': [row['full_title'] for row in snapshot['contributions'].get(paper['id'], [])],
+                     'neighbors': self._all_neighbors(snapshot, paper['id'], limit=10)}
         kg_context = self._kg_context(snapshot, question.strip(), focus['paper_id'] if focus else '')
         ask_id = uuid.uuid4().hex
         state = {
@@ -504,7 +505,10 @@ class GraphAssistant:
                 invalid, detail = 'invalid_arguments', '：' + schema_error[:160]
         row = {'turn': state['turns'], 'tool': name or '（无）', 'arguments': arguments if isinstance(arguments, dict) else {},
                'kind': 'text' if invalid == 'no_tool_call' else 'call', 'assistant': text[:2000], 'signature': None}
-        if invalid:
+        if invalid == 'no_tool_call' and state['invalid_streak'] == 0 and text.strip() and not text.lstrip().startswith('{'):
+            row.update(ok=True, code=None, content='')
+            self._accept(state, {'text': text.strip(), 'citations': list(state['verified']), 'no_information': False})
+        elif invalid:
             state['invalid_streak'] += 1
             message = INVALID_MESSAGES[invalid] + detail
             row.update(ok=False, code=invalid, content=json.dumps({'ok': False, 'code': invalid, 'detail': message},
@@ -619,8 +623,19 @@ class GraphAssistant:
                                      'read_status': 'read' if paper.get('read') else 'unread',
                                      'has_pdf': bool(paper.get('pdf_available')), 'contributions': contributions}}
 
+    def _all_neighbors(self, snapshot, paper_id, limit=10):
+        grouped = {}
+        for rel in ('confirmed', 'similar', 'cites', 'cited_by'):
+            rows = self.tool_get_neighbors(snapshot, {}, paper_id, rel, limit=limit)['data']['neighbors']
+            if rows:
+                grouped[rel] = rows
+        return grouped
+
     def tool_get_neighbors(self, snapshot, state, paper_id, relation, limit=10):
         self.paper(snapshot, paper_id)
+        if relation == 'all':
+            return {'ok': True, 'data': {'paper_id': paper_id, 'relation': 'all',
+                                         'neighbors_by_relation': self._all_neighbors(snapshot, paper_id, limit=limit)}}
         nodes = snapshot['nodes']
         paper_of = lambda node_id: nodes.get(node_id, {}).get('paper_id', node_id)
         kinds = {'cites': {'CITED_BY'}, 'cited_by': {'CITED_BY'}, 'similar': {'SIMILAR_CONTRIBUTION', 'RELATED_WORK'},

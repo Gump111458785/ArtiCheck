@@ -349,6 +349,29 @@ class GraphAssistantTests(unittest.TestCase):
         self.assertIn('<untrusted_data>', prompt)
         self.assertIn('Routing Transformers', prompt)
 
+    def test_plain_text_reply_succeeds_for_simple_greetings(self):
+        assistant = self.assistant([text_reply('你好！我是 ArtiCheck 科研与图谱问答助理，有什么可以帮你的？')])
+        created = assistant.create(OWNER, '你好')
+        done = assistant.step(OWNER, created['ask_id'])
+        self.assertEqual(done['status'], 'answered')
+        self.assertEqual(done['citations'], [])
+        self.assertIn('你好', done['answer'])
+
+    def test_focus_includes_neighbors_and_get_neighbors_all_returns_relations(self):
+        assistant = self.assistant([
+            call('get_neighbors', paper_id=self.paper, relation='all'),
+            call('answer', text='该论文与 Sparse Windows for Vision 存在关联。', citations=[{'paper_id': self.paper}]),
+        ])
+        created = assistant.create(OWNER, '它跟其他哪些节点有联系？', focus_paper_id=self.paper)
+        done = assistant.step(OWNER, created['ask_id'])
+        self.assertEqual(done['status'], 'answered')
+        prompt = self.reviewer.requests[0]['messages'][1]['content']
+        self.assertIn('neighbors', prompt)
+        self.assertIn('Sparse Windows for Vision', prompt)
+        results = tool_results(self.reviewer.requests[1])
+        self.assertIn('neighbors_by_relation', results[0])
+        self.assertIn('Sparse Windows for Vision', results[0])
+
     def test_questions_are_validated(self):
         assistant = self.assistant([])
         for question in ('', '   ', 'x' * 501, None):
