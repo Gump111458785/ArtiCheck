@@ -14,7 +14,7 @@ const titleKey=value=>String(value||'').normalize('NFKC').trim().toLowerCase().r
 const RELATIONS={previous:'前序引用',next:'后续引用',similar:'相似研究'};
 
 const ASK_STORAGE='articheck:kg-ask';
-const ASK_PLACEHOLDER='例如：哪些论文在 CIFAR-10 上报告了 Top-1 准确率？';
+const ASK_PLACEHOLDER='输入任何科研问题，可结合当前图谱与原文作答';
 
 const expansionPhases={downloading:'正在获取开放原文…',reading:'正在解析并核验原文…',searching:'正在检索公开文献…',extracting:'正在核验已有贡献的关联…'};
 
@@ -438,9 +438,8 @@ export class KnowledgeGraphWorkspace{
   return paper?.node_type==='Paper'&&paper.id!==this.askFocusDismissed?paper:null;
  }
  askPanel(){
-  const e=v=>this.esc(v),papers=(this.data?.nodes||[]).filter(node=>node.node_type==='Paper');
-  const saved=papers.filter(paper=>paper.pdf_available).length,focus=this.askFocus();
-  return `<div class="kg-ask" data-kg-ask><p class="kg-meta kg-ask-scope"><span>范围：我的图谱 · ${papers.length} 篇论文 · 其中 ${saved} 篇已保存原文</span>${focus?`<span class="kg-ask-focus">围绕：《${e(focus.full_title||focus.label)}》<button type="button" data-kg-ask-unfocus aria-label="移除围绕的论文">×</button></span>`:''}</p><form class="kg-ask-form" data-kg-ask-form><label class="kg-ask-label" for="kg-ask-question">问题</label><textarea id="kg-ask-question" name="question" rows="3" maxlength="500" required placeholder="${ASK_PLACEHOLDER}">${e(this.askDraft)}</textarea><div class="kg-insp-actions" data-kg-ask-actions>${this.askActions()}</div></form><p class="kg-meta kg-ask-progress" aria-live="polite" data-kg-ask-progress>${e(this.askProgress())}</p><div class="kg-ask-result" data-kg-ask-result>${this.askResult()}</div></div>`;
+  const e=v=>this.esc(v),focus=this.askFocus();
+  return `<div class="kg-ask" data-kg-ask>${focus?`<div class="kg-ask-scope"><span class="kg-ask-focus">围绕：《${e(focus.full_title||focus.label)}》<button type="button" data-kg-ask-unfocus aria-label="移除围绕的论文">×</button></span></div>`:''}<form class="kg-ask-form" data-kg-ask-form><label class="kg-ask-label" for="kg-ask-question">问题</label><textarea id="kg-ask-question" name="question" rows="3" maxlength="500" required placeholder="${ASK_PLACEHOLDER}">${e(this.askDraft)}</textarea><div class="kg-insp-actions kg-ask-actions" data-kg-ask-actions>${this.askActions()}</div></form><p class="kg-meta kg-ask-progress" aria-live="polite" data-kg-ask-progress>${e(this.askProgress())}</p><div class="kg-ask-result" data-kg-ask-result>${this.askResult()}</div></div>`;
  }
  askActions(){
   const running=this.ask?.status==='running';
@@ -448,13 +447,11 @@ export class KnowledgeGraphWorkspace{
  }
  askProgress(){
   const ask=this.ask;
-  if(!ask)return '';
-  const turns=`已进行 ${ask.turns||0} 轮`;
-  if(ask.status!=='running')return ask.turns?turns:'';
+  if(!ask||ask.status!=='running')return '';
   const detail=ask.phase_detail||{};
   const phase=ask.phase==='reading'&&detail.title?`正在阅读《${detail.title}》${detail.page?` 第 ${detail.page} 页`:''}`:
    ask.phase==='answering'?'正在整理回答':'正在检索图谱';
-  return `${phase} · ${turns}`;
+  return `${phase} · 已进行 ${ask.turns||0} 轮`;
  }
  askResult(){
   const e=v=>this.esc(v),ask=this.ask;

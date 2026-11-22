@@ -38,9 +38,9 @@ test('图谱问答 is the fourth inspector tab and works with no selected node',
  kg.inspectorTab='ask';
  const html=kg.inspector();
  assert.doesNotMatch(html,/选择论文或贡献/);
- assert.match(html,/<p class="kg-meta kg-ask-scope"><span>范围：我的图谱 · 2 篇论文 · 其中 1 篇已保存原文<\/span><\/p>/);
- assert.match(html,/<label class="kg-ask-label" for="kg-ask-question">问题<\/label><textarea id="kg-ask-question"[^>]*rows="3"[^>]*placeholder="例如：哪些论文在 CIFAR-10 上报告了 Top-1 准确率？"/);
- assert.match(html,/<div class="kg-insp-actions" data-kg-ask-actions><button type="submit" class="btn small primary" >提问<\/button><\/div>/);
+ assert.doesNotMatch(html,/范围：我的图谱/);
+ assert.match(html,/<label class="kg-ask-label" for="kg-ask-question">问题<\/label><textarea id="kg-ask-question"[^>]*rows="3"[^>]*placeholder="输入任何科研问题，可结合当前图谱与原文作答"/);
+ assert.match(html,/<div class="kg-insp-actions kg-ask-actions" data-kg-ask-actions><button type="submit" class="btn small primary" >提问<\/button><\/div>/);
  assert.match(html,/aria-live="polite"/);
  assert.doesNotMatch(html,/<footer/);
  kg.selected='C1';

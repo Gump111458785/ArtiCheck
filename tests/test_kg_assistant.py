@@ -336,6 +336,19 @@ class GraphAssistantTests(unittest.TestCase):
         self.assertIn('第 2 轮 graph_search', last[1]['content'])
         self.assertNotIn('第 3 轮', last[1]['content'])
 
+    def test_general_question_answers_without_citations_and_injects_kg_context(self):
+        assistant = self.assistant([
+            call('answer', text='Transformer 通过自注意力建模全局依赖；结合图谱中的 Routing 方法可进一步做条件路由。', citations=[]),
+        ])
+        created = assistant.create(OWNER, '什么是自注意力机制？和图谱里的 Routing 有什么关系？')
+        done = assistant.step(OWNER, created['ask_id'])
+        self.assertEqual(done['status'], 'answered')
+        self.assertEqual(done['citations'], [])
+        self.assertIn('Transformer', done['answer'])
+        prompt = self.reviewer.requests[0]['messages'][1]['content']
+        self.assertIn('<untrusted_data>', prompt)
+        self.assertIn('Routing Transformers', prompt)
+
     def test_questions_are_validated(self):
         assistant = self.assistant([])
         for question in ('', '   ', 'x' * 501, None):
