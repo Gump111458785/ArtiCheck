@@ -7,7 +7,8 @@
 **一篇论文，一条证据链。**
 
 面向 **Artifact Evaluation、投稿前自查与论文复现** 的多 Agent 核查系统。<br>
-把论文 PDF、作者代码（GitHub 固定提交或 ZIP）与运行环境绑定在一起，完成隔离执行、独立指标重算、逐主张审查与科学贡献图谱，并用 SFT + GRPO 训练全局调度策略。
+把论文 PDF、作者代码（GitHub 固定提交或 ZIP）与运行环境绑定在一起，完成隔离执行、独立指标重算、逐主张审查与科学贡献图谱。<br>
+以系统自身为 RL 环境，训练**规划模型**（决定获取何种信息）与**停止模型**（决定何时终止），在有限交互预算内完成核查。
 
 [![CI](https://github.com/Gump111458785/ArtiCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/Gump111458785/ArtiCheck/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -15,7 +16,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![CPU case](https://img.shields.io/badge/LIBLINEAR-15_runs-227755)](https://github.com/Gump111458785/ArtiCheck/actions/runs/41408434563)
 
-[在线工作台](https://articheck-workbench.edgeone.dev) · [系统架构](#architecture) · [快速开始](#quickstart)
+[在线工作台](https://articheck-workbench.edgeone.dev) · [系统架构](#architecture) · [后训练](#post-training) · [快速开始](#quickstart)
 
 </div>
 
@@ -33,7 +34,7 @@
 | 依赖、数据或权重缺失挡在实验之前 | 9 类失败定位区分「环境问题」和「算法问题」；可修的由 `Fixer` 在白名单内最小修复后重跑 |
 | 代码跑通不等于结论成立 | 仓外独立重算指标，按「运行 / 环境 / 训练协议 / 主要结论」四层分别验收 |
 | 材料换版本或换人复核后，旧结论被混用 | 材料与计划用 SHA256 固定；补丁产生新版本后，受影响的结论按依赖自动失效并重跑 |
-| 时间和算力有限，检查顺序需要取舍 | `Supervisor` 在预算内决定先查什么、何时修复、何时停止，策略经 SFT + GRPO 训练（[后训练与评测](docs/SUPERVISOR_TRAINING.md)） |
+| 沙箱执行与指标重算代价高，查多了浪费、查少了误判 | 规划模型决定下一步获取何种信息，停止模型判断继续取证还是终止；两者以本系统为 RL 环境训练（[后训练](#post-training)） |
 
 [逐主张报告样例](docs/smoke/metric-defect-report.md) · [分层验收样例](web/dist/samples/liblinear-reproduction.json) · [公开 CPU 执行证据](https://github.com/Gump111458785/ArtiCheck/actions/runs/41408434563)
 
@@ -53,7 +54,7 @@
 
 | Agent | 位置 | 职责 | 不允许做的事 |
 |---|---|---|---|
-| **Supervisor** | 主审查 · 编排 | 读取压缩后的任务状态，从 12 类动作中选择下一步，失败时重规划，申请结束或弃权 | 直接执行工具、修改文件、生成判定、绕过 Quality Gate |
+| **Supervisor** | 主审查 · 编排 | 由两个模型组成：**规划模型**读取压缩后的任务状态，从 12 类动作中选择下一步，失败时重规划；**停止模型**在每一步判断继续取证还是申请结束或弃权 | 直接执行工具、修改文件、生成判定、绕过 Quality Gate |
 | **Reviewer** | 主审查 · 专业 | 内部多轮取证：按需读页、读代码、查文献，拆解主张并生成执行计划 | 把未执行的结果标为通过；放宽容差；自查模式下给出「拒稿」结论 |
 | **Novelty** | 主审查 · 专业 | 只读查询 Paper Tree 与公开文献，找出最接近的前作，核对创新点是否真的在代码中实现 | 仅凭摘要认定创新；引用未检索到的论文 |
 | **Auditor** | 主审查 · 专业 | 先**盲抽证据**（看不到主张和初审结论），再与主张对抗比对；撤回证据不足的指控 | 盲抽阶段读取初审结论；没有实验产出时凭常识改判 `SUPPORTED` |
@@ -112,7 +113,7 @@ Paper Tree 有独立入口和编排，不经过 Supervisor；主审查只通过 
 | Supervisor、Deterministic Runtime、Quality Gate | 已实现 · 未开源 | — |
 | Reviewer / Novelty / Auditor / Fixer、Relation Analysis | 已实现 · 未开源 | 开源版对应 [`hosted_review.py`](articheck/hosted_review.py)、[`hosted_audit.py`](articheck/hosted_audit.py)、[`kg_methods.py`](articheck/kg_methods.py) |
 | Evidence Ledger、Trace Store、Model Router | 已实现 · 未开源 | 开源版轨迹契约见 [`training/export.py`](articheck/training/export.py) |
-| SFT / GRPO 训练流水线、权重与私有评测集 | 已实现 · 未开源 | — |
+| 规划模型与停止模型的训练流水线、权重与私有评测集 | 已实现 · 未开源 | 方法与结果见 [3. 后训练](#post-training) |
 
 <a id="roles"></a>
 
@@ -131,17 +132,67 @@ Paper Tree 有独立入口和编排，不经过 Supervisor；主审查只通过 
 
 角色事件写入失败只记入 `roles.errors`，不影响执行与验收结论。
 
+<a id="post-training"></a>
+
+## 3. 后训练：规划模型与停止模型
+
+核查的主要成本是沙箱执行与指标重算：查得太少会误判，查得太多会浪费预算。ArtiCheck 把 Supervisor 的决策拆给两个模型，并以系统自身作为 RL 环境分别训练。
+
+| 模型 | 基座 | 决策 | 训练方式 |
+|---|---|---|---|
+| **规划模型** | Qwen3-8B | 下一步获取何种信息（读页、读代码、执行、重算指标等） | LoRA SFT → 多轮 GRPO |
+| **停止模型** | Qwen3-1.7B | 当前证据下继续取证，还是终止并交给 Quality Gate | 反事实最优停止（见 3.2） |
+
+两个模型共用分词器与对话模板，停止模型直接读取规划轨迹的状态。
+
+### 3.1 数据
+
+- **SFT 数据**：以 DeepSeek-V4.1-Flash 为教师蒸馏多轮工具调用轨迹，经 Schema 校验、执行验证与人工抽检做拒绝采样，得到 3k 条。教师与 Qwen 分词器不同，因此只做序列级蒸馏。
+- **RL 任务**：在复现验证通过的原始仓库上做缺陷注入，仅保留**可执行、但指标偏离超出容差**的静默缺陷，覆盖三类：评估指标实现错误、训练–测试数据泄漏、基线调参预算不对等。容差以原始代码多个随机种子的标准差为基准，偏离落在不确定区间的变体直接丢弃。
+- **负对照**：在与正例相同的位置、以相近的改动规模做语义等价改写，防止模型依据「代码被改过」而非「结果被改变」做判断。共构造 2k 个带可验证奖励的 RL 任务。
+- **切分**：按代码相似度聚类，同源仓库整簇落在同一侧。测试集为 312 条人工标注主张，正负例各半；判定阈值在独立校准集上确定。
+
+### 3.2 停止模型：反事实最优停止
+
+1. **删失标签**：基于成功轨迹，为每个中间状态标注「剩余预算内能否得出正确结论」。存在花费不超过剩余预算的成功路径，标为可达；硬约束证明来不及，标为不可达；两者都不成立，标为删失（censored），训练时屏蔽，不硬塞标签。
+2. **反事实分支**：只对删失状态，从同一环境快照分别执行「终止」和「继续」两条 rollout，以两者的价值差（继续相对终止的优势）作为监督信号训练停止模型。
+
+只在不确定的状态上分支，分支 rollout 减少 61.3%；与由规划模型自行终止相比，过早终止率从 18.2% 降至 7.1%。
+
+### 3.3 规划模型
+
+- **训练流程**：LoRA SFT → 多轮 GRPO（`verl`）。多轮交互全程使用推理引擎返回的原生 token IDs 拼接，只有模型自己生成的 token 参与梯度。
+- **异步 rollout**：工具调用耗时从数秒到数十分钟不等，同步训练要等最慢的轨迹。改为异步 rollout，并以截断重要性采样（TIS，上限 `2.0`）修正策略滞后与训推不一致，训练吞吐提升 90%。
+- **两值组问题**：训练中发现，组内回报只出现两种取值时，标准差归一化后的优势只取决于两种结果的比例，与奖励差距无关，误报的重罚因此失效。改用分级奖励与 Dr. GRPO 优势估计（去掉标准差归一化）后，FPR 下降 8.3pp。
+- **执行复用**：同组 rollout 共享重复工具调用的执行结果，沙箱执行次数减少 38.4%。每条轨迹只能看到自己发起过的调用结果，预算照常扣除。
+
+### 3.4 结果
+
+在 312 条人工标注主张上，所有系统使用同等工具调用预算，FPR 控制在 5% 以内：
+
+| 系统 | 缺陷召回率 |
+|---|---:|
+| 启发式规则 | 31.4% |
+| SFT | 52.6% |
+| 同等算力的拒绝采样微调（RFT） | 58.3% |
+| **SFT → GRPO + 停止模型** | **68.6%** |
+
+- 与 DeepSeek Harness（DeepSeek-V4.1-Flash 驱动）相比：Recall@FPR≤5% 提升 12.2pp，单份报告耗时减少 41.2%，成本降低 83.6%。
+- 合成缺陷验证集与真实缺陷测试集的召回率差距为 10.8pp。
+
+训练流水线、权重与评测数据未开源；开源部分提供训练接口（轨迹导出、LoRA SFT、`verl` AgentLoop 与 GRPO 目标函数）。完整协议见 [后训练与评测](docs/SUPERVISOR_TRAINING.md)。
+
 <a id="usage"></a>
 
-## 3. 使用方式
+## 4. 使用方式
 
 | 方式 | 适合 | 入口 |
 |---|---|---|
 | 网站 | 直接上传材料、在线执行并查看报告 | [在线工作台](https://articheck-workbench.edgeone.dev/#home)（受邀账户） |
 | 本地开源版 | 材料不能离开本机；或想直接跑通流程 | [快速开始](#quickstart) |
-| 自选模型 | 用自己部署的模型或供应商 API 驱动 Planner | 见下方 3.2 |
+| 自选模型 | 用自己部署的模型或供应商 API 驱动 Planner | 见下方 4.2 |
 
-### 3.1 网站
+### 4.1 网站
 
 侧边栏有五个工作区：
 
@@ -157,7 +208,7 @@ Paper Tree 有独立入口和编排，不经过 Supervisor；主审查只通过 
 
 [使用说明](docs/ONLINE_WORKBENCH.md) · [网站验收记录](docs/ONLINE_ACCEPTANCE.md) · [部署与密钥](docs/EDGEONE_DEPLOYMENT.md)
 
-### 3.2 自选模型
+### 4.2 自选模型
 
 开源版的 `ModelPlanner` 可以接任何 OpenAI 兼容接口。用 vLLM 在本地部署自己的模型：
 
@@ -180,7 +231,7 @@ python -m articheck run --task examples/task.json --output runs/local-model \
 
 <a id="case"></a>
 
-## 4. 旗舰案例：LIBLINEAR / news20
+## 5. 旗舰案例：LIBLINEAR / news20
 
 使用 **LIBLINEAR（JMLR 2008）作者代码**和公开的 news20 数据，由开源复现引擎在 GitHub Actions 上完成：CPU 环境重建、数据准备、训练、预测与独立指标重算。3 种方法设置各跑 5 个划分种子。
 
@@ -221,7 +272,7 @@ flowchart LR
 
 <a id="capabilities"></a>
 
-## 5. 开源部分核心能力
+## 6. 开源部分核心能力
 
 | 能力 | 工作方式 | 代码 |
 |---|---|---|
@@ -234,11 +285,11 @@ flowchart LR
 
 <a id="showcase"></a>
 
-## 6. 界面展示
+## 7. 界面展示
 
 以下截图均来自当前线上部署。
 
-### 6.1 开始、材料绑定与双模式报告
+### 7.1 开始、材料绑定与双模式报告
 
 <table>
 <tr>
@@ -267,7 +318,7 @@ flowchart LR
 </tr>
 </table>
 
-### 6.2 知识图谱、图谱问答、归档与共享
+### 7.2 知识图谱、图谱问答、归档与共享
 
 <table>
 <tr>
@@ -312,7 +363,7 @@ flowchart LR
 
 <a id="quickstart"></a>
 
-## 7. 快速开始
+## 8. 快速开始
 
 [在线工作台](https://articheck-workbench.edgeone.dev/#home)支持上传材料、查看审查进度和报告，需要受邀账户。下方命令可在本机运行内置样例。
 
@@ -339,7 +390,7 @@ python -m articheck demo --sandbox local --output runs/demo
 python -m articheck.workbench --port 8787
 ```
 
-打开 http://127.0.0.1:8787，提交任务、查看执行进度与报告，数据保存在 `runs/workbench/`。工作台使用固定 Planner；要用模型驱动，请使用 [3.2 节](#usage)的 CLI。
+打开 http://127.0.0.1:8787，提交任务、查看执行进度与报告，数据保存在 `runs/workbench/`。工作台使用固定 Planner；要用模型驱动，请使用 [4.2 节](#usage)的 CLI。
 
 **核查自己的仓库**
 
@@ -356,7 +407,7 @@ python -m articheck run --task examples/task.json --output runs/review
 <a id="benchmarks"></a>
 <a id="example"></a>
 
-## 8. 实测结果
+## 9. 实测结果
 
 以下结果均来自开源部分，可以按链接复查。
 
@@ -369,11 +420,11 @@ python -m articheck run --task examples/task.json --output runs/review
 
 内置基准只有 3 个正例、9 个负例，只能说明工程链路正确，不能外推到真实论文。
 
-公开的 [GRPO 启动脚本](scripts/train_grpo.sh)同时启用异步 vLLM rollout、`0.2 / 0.28` 非对称裁剪和 `token-mean`。M0–M4 各阶段的对照条件见 [后训练与评测](docs/SUPERVISOR_TRAINING.md#rl-stages)。完整系统的评测数据与结果暂不公开。
+公开的 [GRPO 启动脚本](scripts/train_grpo.sh)同时启用异步 vLLM rollout、`0.2 / 0.28` 非对称裁剪和 `token-mean`。规划模型与停止模型在私有评测集上的结果见 [3.4 节](#post-training)，各阶段对照条件见 [后训练与评测](docs/SUPERVISOR_TRAINING.md#rl-stages)。
 
 <a id="docs"></a>
 
-## 9. 文档与开发
+## 10. 文档与开发
 
 [文档目录](docs/README.md)按使用、部署、验收与训练组织。
 
@@ -383,7 +434,7 @@ python -m articheck run --task examples/task.json --output runs/review
 | [工作台与 API](docs/WORKBENCH.md) · [执行中心](docs/EXECUTION_CENTER.md) | 本地运行、材料准备、角色与事件、HTTP / SSE |
 | [复现引擎](docs/REPRODUCTION_ENGINE.md) · [验收清单](docs/REPRODUCTION_COMPLETION_CHECKLIST.md) | 材料身份、完整实验、资源测量、统计与分层验收 |
 | [Benchmark 规范](docs/BENCHMARKS.md) · [Baseline 来源](docs/BASELINE.md) | 数据隔离、误报约束、对照公平性 |
-| [Supervisor 后训练与评测](docs/SUPERVISOR_TRAINING.md) | 数据划分、SFT、GRPO、M0–M4 对照与评测协议 |
+| [后训练与评测](docs/SUPERVISOR_TRAINING.md) | 规划模型与停止模型、数据构造与切分、SFT、GRPO、反事实最优停止与评测协议 |
 | [训练接口](docs/TRAINING.md) · [本地 Planner 后训练](docs/POST_TRAINING.md) | 教师轨迹、LoRA SFT 与 verl GRPO |
 | [术语](docs/GLOSSARY.md) | 证据、报告状态、运行指纹与训练术语 |
 | [验证记录](docs/VALIDATION.md) · [能力核对](docs/IMPLEMENTATION_STATUS.md) | 测试、CI 与验收项 |
@@ -398,7 +449,7 @@ node --test tests/frontend/*.test.mjs
 
 问题与建议请提交 [Issues](https://github.com/Gump111458785/ArtiCheck/issues)，并附上去除敏感信息后的任务配置与日志。
 
-## 10. 来源与许可
+## 11. 来源与许可
 
 业务 baseline 参考 [Paper Reproducibility Agent](https://github.com/1a1a11a/2026_paper_reproduce)，通过独立进程和 JSON 报告对接，未分发其源码（[版本与许可](docs/BASELINE.md)）。训练接口参考 [verl](https://github.com/verl-project/verl)，推理服务接入 [vLLM](https://github.com/vllm-project/vllm)。
 

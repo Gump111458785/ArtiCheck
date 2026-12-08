@@ -1,6 +1,6 @@
 # Planner 后训练技术方案
 
-本页记录本地 Planner 的模型选择、训练配置和评测协议。全局调度策略见 [Supervisor 后训练与评测](SUPERVISOR_TRAINING.md)。
+本页记录本地 Planner 的模型选择、训练配置和评测协议。规划模型与停止模型见 [后训练与评测](SUPERVISOR_TRAINING.md)。
 
 ## 9. Planner 后训练
 

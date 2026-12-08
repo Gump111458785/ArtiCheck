@@ -22,11 +22,11 @@
 <rect x="40.0" y="158.0" width="978.0" height="48.0" rx="5" fill="#4472C4" stroke="#2F5597" stroke-width="1.5"/>
 <rect data-graph-role="decoration" x="54.0" y="173.0" width="54.0" height="18.0" rx="9" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
 <text x="81" y="185.5" font-size="9.5" font-weight="800" letter-spacing="0.6" fill="#2F5597" text-anchor="middle">AGENT</text>
-<text x="120.0" y="188.0" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start">Supervisor Agent（LLM）</text>
+<text x="120.0" y="188.0" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start">Supervisor（规划模型 + 停止模型）</text>
 <rect data-graph-role="decoration" x="572.0" y="168.0" width="136.0" height="28.0" rx="4" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
 <text x="640.0" y="187.0" font-size="12.5" font-weight="600" fill="#2F5597" text-anchor="middle">任务拆解与规划</text>
 <rect data-graph-role="decoration" x="720.0" y="168.0" width="136.0" height="28.0" rx="4" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
-<text x="788.0" y="187.0" font-size="12.5" font-weight="600" fill="#2F5597" text-anchor="middle">动态调度 Agent</text>
+<text x="788.0" y="187.0" font-size="12.5" font-weight="600" fill="#2F5597" text-anchor="middle">预算内最优停止</text>
 <rect data-graph-role="decoration" x="868.0" y="168.0" width="136.0" height="28.0" rx="4" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
 <text x="936.0" y="187.0" font-size="12.5" font-weight="600" fill="#2F5597" text-anchor="middle">异常与证据重规划</text>
 <path d="M459.0,206.0 V232.0" fill="none" stroke="#4472C4" stroke-width="1.8" marker-end="url(#ab)"/>

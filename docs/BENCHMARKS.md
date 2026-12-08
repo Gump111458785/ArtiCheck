@@ -1,6 +1,6 @@
 # Benchmark 与结果协议
 
-本文汇总评测任务口径和可公开复查的结果。完整流水线的模型对照与数据划分见 [Supervisor 后训练与评测](SUPERVISOR_TRAINING.md#evaluation)。
+本文汇总评测任务口径和可公开复查的结果。完整流水线的模型对照与数据划分见 [后训练与评测](SUPERVISOR_TRAINING.md#evaluation)。
 
 ## 1. 评测覆盖
 

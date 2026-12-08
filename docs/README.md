@@ -34,7 +34,7 @@
 | 文档 | 内容 |
 |---|---|
 | [Benchmark 规范](BENCHMARKS.md) · [Baseline 来源](BASELINE.md) | 公开结果、对照组和第三方来源 |
-| [Supervisor 后训练与评测](SUPERVISOR_TRAINING.md) | 数据划分、SFT、GRPO、M0–M4 对照及验收条件 |
+| [后训练与评测](SUPERVISOR_TRAINING.md) | 规划模型与停止模型：数据构造与切分、SFT、GRPO、反事实最优停止、对照与评测协议 |
 | [训练接口](TRAINING.md) · [本地 Planner 后训练](POST_TRAINING.md) | 轨迹导出、LoRA、AgentLoop 和 GRPO 启动配置 |
 | [术语表](GLOSSARY.md) | 主张、证据、执行指纹与训练术语 |
 

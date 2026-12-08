@@ -34,7 +34,7 @@
 - 真实 baseline PDF/API 端到端运行：没有调用付费模型；只核对指定上游提交的 CLI 和报告结构。
 - 真实 vLLM 原生 token HTTP 接口：本地测试使用响应契约模拟。
 - SFT、verl 自定义 AgentLoop、GRPO 分布式训练和 `grpo_loss` 的 PyTorch 数值/梯度行为：当前没有 PyTorch/CUDA；代码和配置已提供，仍需在 GPU 环境验证。
-- 后训练配置与评测口径见 [本地 Planner 后训练](POST_TRAINING.md) 和 [Supervisor 后训练与评测](SUPERVISOR_TRAINING.md)。本日期的测试仅覆盖当时的代码与环境。
+- 后训练配置与评测口径见 [本地 Planner 后训练](POST_TRAINING.md) 和 [后训练与评测](SUPERVISOR_TRAINING.md)。本日期的测试仅覆盖当时的代码与环境。
 
 ## GitHub CI
 
